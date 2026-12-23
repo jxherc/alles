@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from core.database import CalendarEvent
 from core.settings import save_settings
-from services import cal_notify
+from services import cal_notify, calendar_events
 from tests._client import ApiTest
 
 TOR = ZoneInfo("America/Toronto")
@@ -391,7 +391,12 @@ class WritesKeepTheirMeaningTest(UtcServer):
         self.assertEqual(row["start_dt"], "2026-11-01T09:00:00+09:00")
         self.assertEqual((row["recur_byday"], row["recur_until"]), ("SU", "2026-12-27"))
         self.assertEqual(row["recur_except"], ["2026-11-15"])
-        days = self.client.get("/api/calendar/agenda", params={"days": 70}, headers=self.toronto)
+        # the agenda starts today, so today stays before the skipped day
+        today = datetime(2026, 11, 10, 12)
+        with mock.patch.object(calendar_events, "owner_now", return_value=today):
+            days = self.client.get(
+                "/api/calendar/agenda", params={"days": 70}, headers=self.toronto
+            )
         seen = [
             e["start_dt"] for d in days.json()["days"] for e in d["events"] if e["id"] == made["id"]
         ]

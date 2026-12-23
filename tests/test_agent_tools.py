@@ -544,7 +544,8 @@ class ShellSandboxEscapeTests(unittest.TestCase):
         self.assertEqual((self.project / "notes.txt").read_text(), "two\n")
 
     def test_opencode_runs_confined_with_its_own_state(self):
-        bin_dir = self.project.parent / "bin"
+        # in the project: linux hides the rest of /tmp, where this test's folders are
+        bin_dir = self.project / "bin"
         bin_dir.mkdir()
         fake = bin_dir / "opencode"
         fake.write_text(
@@ -554,20 +555,40 @@ class ShellSandboxEscapeTests(unittest.TestCase):
             "echo done\n"
         )
         fake.chmod(0o755)
-        which = lambda name: str(fake) if name == "opencode" else None  # noqa: E731
+        # only opencode is faked: on linux the sandbox finds bwrap through the same call
+        real = at.shutil.which
+        which = lambda name: str(fake) if name == "opencode" else real(name)  # noqa: E731
         with mock.patch.object(at.shutil, "which", which):
             result = _tool("opencode_run", prompt="fix it", cwd=str(self.project))
         self.assertIn("done", result["output"])
         state = Path((self.project / "data.txt").read_text().strip())
-        self.assertTrue(state.is_relative_to(shell_sandbox.scratch("sandbox-test")), state)
+        # linux mounts the run's temp folder as /tmp, macOS uses it by its real path
+        linux = sys.platform.startswith("linux")
+        temp = Path("/tmp") if linux else shell_sandbox.scratch("sandbox-test")
+        self.assertTrue(state.is_relative_to(temp), state)
         self.assertEqual(sorted(p.name for p in self.outside.iterdir()), ["keep.txt"])
 
-    def test_alles_own_port_is_closed_and_other_local_ports_stay_open(self):
-        alles, dev = _local_server(self), _local_server(self)
-        fetch = (
+    def _fetch(self):
+        return (
             f"{shlex.quote(sys.executable)} -c "
             '"import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=5)" '
         )
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "bubblewrap can't close one port")
+    def test_linux_has_no_network_until_alles_has_a_password(self):
+        alles, dev = _local_server(self), _local_server(self)
+        fetch = self._fetch()
+        for auth, refused in (("false", True), ("true", False)):
+            with mock.patch.dict(os.environ, {"PORT": str(alles), "AUTH_ENABLED": auth}):
+                for port in (alles, dev):
+                    with self.subTest(auth=auth, port="alles" if port == alles else "dev"):
+                        result = _shell(fetch + f"http://127.0.0.1:{port}/")
+                        self.assertEqual(result["error"], refused, result)
+
+    @unittest.skipUnless(sys.platform == "darwin", "only the macOS sandbox can close one port")
+    def test_alles_own_port_is_closed_and_other_local_ports_stay_open(self):
+        alles, dev = _local_server(self), _local_server(self)
+        fetch = self._fetch()
         with mock.patch.dict(os.environ, {"PORT": str(alles), "AUTH_ENABLED": "true"}):
             to_alles = _shell(fetch + f"http://127.0.0.1:{alles}/")
             to_alles_by_name = _shell(fetch + f"http://localhost:{alles}/")
@@ -577,13 +598,15 @@ class ShellSandboxEscapeTests(unittest.TestCase):
         self.assertFalse(to_dev["error"], to_dev)
 
     def test_the_temp_folder_is_private_and_kept_for_the_run(self):
-        first = _shell('echo note > "$TMPDIR/n.txt" && echo "$TMPDIR"')
+        # checked from outside: on linux the command sees its private folder as /tmp
+        name = f"{self.project.parent.name}.txt"
+        first = _shell(f'echo note > "$TMPDIR/{name}"')
         self.assertFalse(first["error"], first)
-        temp = Path(first["output"].strip())
-        self.assertNotEqual(temp, Path(tempfile.gettempdir()).resolve())
-        second = _shell('cat "$TMPDIR/n.txt"')
-        self.assertEqual(second["output"].strip(), "note")
         kept = shell_sandbox.scratch("sandbox-test")
+        self.assertEqual((kept / name).read_text(), "note\n")
+        self.assertFalse((Path(tempfile.gettempdir()) / name).exists())
+        second = _shell(f'cat "$TMPDIR/{name}"')
+        self.assertEqual(second["output"].strip(), "note")
         shell_sandbox.drop_scratch("sandbox-test")
         self.assertFalse(kept.exists())
 

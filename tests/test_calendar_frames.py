@@ -354,14 +354,19 @@ class BookingTimesTest(ApiTest):
             )
 
     def test_the_spring_forward_night_offers_no_missing_times(self):
+        # toronto's next one, the second sunday of march: the page only offers days still ahead
+        today = datetime.now(ZoneInfo("America/Toronto")).date()
+        eighths = (date(today.year + n, 3, 8) for n in (0, 1))
+        nights = (d + timedelta(days=6 - d.weekday()) for d in eighths)
+        night = next(d for d in nights if d > today).isoformat()
         starts = [
             s["start"][11:]
-            for s in self.client.get("/book/b/slots", params={"date": "2027-03-14"}).json()["slots"]
+            for s in self.client.get("/book/b/slots", params={"date": night}).json()["slots"]
         ]
         self.assertNotIn("02:00", starts)
         self.assertNotIn("02:30", starts)
         self.assertIn("03:00", starts)
-        r = self.client.post("/book/b", json={"date": "2027-03-14", "time": "02:30", "name": "v"})
+        r = self.client.post("/book/b", json={"date": night, "time": "02:30", "name": "v"})
         self.assertEqual(r.json()["detail"], "the clocks skip that time that night")
 
     def test_a_refusal_says_what_happened(self):
