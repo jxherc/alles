@@ -5,7 +5,7 @@ se pronuncia "AH-luss" (/ˈaləs/), como la palabra alemana que significa "todo"
 > traducción revisada el 27 de octubre de 2026 · fuente canónica: `README.md` · revisión:
 > `davinci-canonical-2026-10-27`
 
-alles es una alternativa privada al ecosistema de Google. tu correo, calendario, documentos, archivos, fotos, contactos, tareas, dinero y contraseñas viven en una sola app, en una máquina que tú controlas, y no en los servidores de otra persona.
+alles reúne tu calendario, documentos, archivos, fotos, contactos, tareas, dinero y contraseñas en una sola app privada, en una máquina que tú controlas, y no en los servidores de otra persona. para el correo, se conecta a la cuenta que ya tienes, como Gmail u Outlook.
 
 alles está pensado para una sola persona. tus datos principales se guardan en una carpeta que tú controlas, y tú decides qué servicios externos conectar. también incluye aide, un asistente de IA que puede trabajar con las apps cuando apruebas sus acciones. úsalo si te resulta útil; las herramientas locales funcionan sin un modelo de IA.
 
